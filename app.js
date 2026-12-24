@@ -36,14 +36,14 @@ function scene(){
 }
 const land=scene()
 function popup(title,s){if(!v.paused)v.pause();info.innerHTML='<div class="inside"><div class="spread top"><h3>'+title+'</h3><button onclick="info.close()" aria-label="Закрыть">✕</button></div>'+s+'</div>';if(!info.open)info.showModal();info.scrollTop=0}
-function about(){popup('О программе',`<p>Б. К. С. Айенгар, «Йога Дипика. Прояснение йоги», приложение I. Календарь охватывает ровно 300 недель с выбранной даты. Один день открывает один ролик из фотографий книги. Инструкции звучат голосом устройства и в отдельных записях. Краткие подсказки пересказывают технику. Полный текст можно открыть во время занятия.</p>
+function about(){popup('О программе',`<p>Б. К. С. Айенгар, «Йога Дипика. Прояснение йоги», приложение I. Календарь охватывает ровно 300 недель с выбранной даты. Один день открывает один ролик из фотографий книги. В уроке звучат заранее записанные подсказки. В справочнике для полного текста техники используется голос устройства. Краткие подсказки пересказывают технику. Полный текст можно открыть во время занятия.</p>
 <p>Недели 1–30, 31–78 и 79–300 соответствуют трём курсам. Перечень недели повторяется ежедневно, если не дано деление по дням. Для недель закрепления выбран один из пройденных комплексов или чередование. Варианты «или» представлены одним вариантом. Дополнительные схемы после отдельных курсов не заменяют основные недели.</p>
 <p>В файле нет недель 206–225. Здесь повторяется комплекс 201–205. В разделе 226–250 автор ссылается на Раджакапотасану (551) в плане 200-й недели, где её нет. До неё использован список 201–205, с Хануманасаны — список 191–200.</p>
 <p>Программа завершается на неделе 300. Итоговая схема автора приведена ниже для справки.</p>
 <p>Таймер ориентировочный. На подготовку даётся 10 секунд, для многих поз без времени в плане отведено 15–20 секунд. Время можно прервать. Повторы и связки в ролике упрощены. Полные указания доступны в плане недели и технике.</p>
 <h3>Дополнительные схемы</h3><p>Оригинальные варианты распределения по дням для уже освоивших соответствующую часть курса.</p>${extra.map((a,i)=>'<details><summary style="padding:9px;cursor:pointer">'+['После первого курса','После второго курса','После 180-й недели','После третьего курса'][i]+'</summary>'+a.map(x=>x.endsWith('день недели')?'<b>'+x+'</b>':'<p>'+x+'</p>').join('')+'</details>').join('')}<h3 style="margin-top:24px">Перед практикой</h3><p>Начинающим следует избегать стоек на голове и плечах, лотоса и форсированного дыхания. Сложные позы осваивайте с квалифицированным преподавателем. При боли или головокружении остановитесь. <a target="_blank" href="https://www.nccih.nih.gov/health/yoga-effectiveness-and-safety">NCCIH</a></p>`+notes.map(x=>'<p>'+x+'</p>').join(''))}
 function original(){popup('План из книги',source[group].map((x,i)=>i?'<p>'+x+'</p>':'<b>'+x+'</b>').join('')+(rot[group]?'<div class="panel">Вариант на этот день — '+(id===401?'важные асаны первого курса':id===402?'важнейшие асаны второго курса':id>=410?'повторение курса с дополнениями':'комплекс недели '+id)+'.</div>':'')+'<button class="link" onclick="about()">Как устроен календарь</button>')}
-function readTechnique(p){if(!window.speechSynthesis)return;speechSynthesis.cancel();for(let line of poses[p][2]){for(let sentence of line.replace(/\(фото [^)]+\)/g,'').split(/(?<=[.!?]) (?=[А-ЯЁ])/)){let u=new SpeechSynthesisUtterance(sentence);u.lang='ru-RU';u.rate=.93;speechSynthesis.speak(u)}}}
+function readTechnique(p){if(!window.speechSynthesis)return;reading=true;speechSynthesis.cancel();for(let line of poses[p][2]){for(let sentence of line.replace(/\(фото [^)]+\)/g,'').split(/(?<=[.!?]) (?=[А-ЯЁ])/)){let u=new SpeechSynthesisUtterance(sentence);u.lang='ru-RU';u.rate=.93;speechSynthesis.speak(u)}}}
 const player=$('player'),v=$('v'),info=$('info'),main=$('main'),nav=$('nav'),seek=$('seek')
 info.onclose=()=>{if(!player.open||v.paused)silence()}
 function go(n){day=Math.min(limit-1,Math.max(0,Math.floor(n)||0));page=0;save();draw();window.scrollTo(0,0)}
@@ -86,25 +86,25 @@ function start(t=db.pos[day]||0){
  popup('Перед занятием',`<p>Это видеоряд из фотографий Айенгара. Таймер помогает следить за временем, но не оценивает готовность тела.</p><div class="tag">Начинающим стоит пропускать стойки на плечах и голове, лотос и форсированное дыхание. Сложные позы выполняйте только после обучения с преподавателем. При боли остановитесь.</div><p>Кнопка ▶| пропускает позу. Голос даёт краткие ориентиры, без полного разбора входа и выхода. Изучите технику заранее. Откройте «Технику», чтобы поставить видео на паузу и прочитать инструкцию.</p>${list.some(a=>a[0]>=593)?'<p>'+notes.slice(1).join(' ')+'</p>':''}<div class="row wrap"><button id="begin" class="primary" disabled>Подготовка видео…</button>${t?'<button class="round" id="again" disabled>С начала</button>':''}</div>`)
  let b=$('begin'),a=$('again'),selected=id
  if(!pack)pack=fetch('video.bin').then(r=>{if(!r.ok)throw Error();return r.blob()})
- pack.then(data=>{
- if(!b.isConnected||selected!==id)return
+ Promise.all([pack,prepareMix(timeline,b)]).then(([data,mix])=>{
+ if(!b.isConnected||selected!==id||!info.open)return;program=mix
  if(url)URL.revokeObjectURL(url)
  url=URL.createObjectURL(new Blob(film[id].map(([l,r])=>data.slice(l,r)),{type:'video/mp4'}))
  v.src=url;v.load()
  b.textContent=t?'С позиции '+clock(t):'Смотреть занятие';b.disabled=false;b.onclick=()=>run(t)
  if(a){a.disabled=false;a.onclick=()=>run(0)}
- }).catch(()=>{pack=null;b.disabled=false;b.textContent='Загрузить ещё раз';b.onclick=()=>start(t)})
+ }).catch(()=>{pack=null;b.disabled=false;b.textContent='Не удалось загрузить урок · Повторить';b.onclick=()=>start(t)})
 }
 function run(t){
- initSound();info.close();player.showModal();seek.max=total;spoken='';idx=-1;voiceLabel()
+ silence();initSound();info.close();player.showModal();seek.max=total;spoken='';idx=-1;voiceLabel()
  v.currentTime=Math.min(t,total-1);update();resume()
 }
-function resume(){initSound();v.play().catch(()=>{if(player.open&&!v.paused)return;$('cue').textContent='Нажмите воспроизведение. Если браузер не поддерживает MP4, откройте занятие в Safari или Chrome.'})}
+function resume(){silence();initSound();v.play().catch(()=>{if(player.open&&!v.paused)return;$('cue').textContent='Нажмите воспроизведение. Если браузер не поддерживает MP4, откройте занятие в Safari или Chrome.'})}
 function toggle(){if(v.paused)resume();else v.pause()}
-function jump(t){silence();spoken='';v.currentTime=Math.max(0,Math.min(total,t));update()}
+function jump(t){quiet();spoken='';v.currentTime=Math.max(0,Math.min(total,t));update()}
 function move(dir){let k=current.j+dir;if(k>=list.length){finish();return}jump(timeline.find(x=>x.j===Math.max(k,0)).start)}
-function voiceLabel(){$('sound').textContent=window.speechSynthesis?'Голос '+(db.voice?'вкл.':'выкл.'):'Без голоса'}
-function voice(){silence();db.voice=!db.voice;save();voiceLabel();spoken='';window.speechSynthesis?.cancel();update()}
+function voiceLabel(){$('sound').textContent='Голос '+(db.voice?'вкл.':'выкл.')}
+function voice(){db.voice=!db.voice;save();voiceLabel();scheduleMix()}
 function update(){
  if(!player.open)return
  let t=v.currentTime,i=timeline.findIndex(x=>x.end>t);if(i<0)i=timeline.length-1
@@ -121,20 +121,15 @@ function update(){
  $('elapsed').textContent=clock(t)+' / '+clock(total)
  $('up').textContent=timeline[i+1]?'Далее · '+(timeline[i+1].j===x.j?(x.b===2?'Смена стороны':'Повтор'):poses[timeline[i+1].p][0]):'Завершение'
  seek.value=t
- let token=i+'-'+phase
- if(!v.paused&&spoken!==token){
- spoken=token
- if(phase==='prepare')say(x.side===2?'Другая сторона':x.z>1?rep:name)
- else if(phase==='cue')speakCue(p,line)
- else say(line)
- }
+ syncMix()
  idx=i
  if(!v.ended&&Math.abs((db.pos[day]||0)-t)>3){db.pos[day]=Math.floor(t);save()}
 }
 v.ontimeupdate=update
-v.onplay=()=>{musicPlay();$('play').innerHTML='Ⅱ';update();navigator.wakeLock?.request('screen').then(x=>awake=x).catch(()=>{})}
-v.onpause=()=>{quiet();$('play').innerHTML=playIcon;window.speechSynthesis?.cancel();awake?.release();awake=null}
-function stopFilm(){quiet();v.pause();window.speechSynthesis?.cancel();if(v.getAttribute('src')){v.removeAttribute('src');v.load()}draw()}
+v.onplaying=scheduleMix;v.onwaiting=quiet;v.onseeking=quiet;v.onseeked=syncMix
+v.onplay=()=>{$('play').innerHTML='Ⅱ';update();navigator.wakeLock?.request('screen').then(x=>awake=x).catch(()=>{})}
+v.onpause=()=>{quiet();$('play').innerHTML=playIcon;awake?.release();awake=null}
+function stopFilm(){quiet();program=[];v.pause();if(v.getAttribute('src')){v.removeAttribute('src');v.load()}draw()}
 function finish(){
  v.pause()
  popup('Завершить занятие?',`<p>День ${day+1} · ${fmt(date(day))}</p><button class="primary" onclick="complete()">Отметить выполненным</button><button onclick="info.close()">Вернуться</button>`)

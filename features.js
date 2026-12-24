@@ -42,34 +42,115 @@ function instruction(p,x,special){
  let text=guide[p===601||p===602?203:poses[p][3]]
  return special?special+' '+text:text
 }
-let ctx,gain,musicNode,clip,volume,ducked=false
-const music=new Audio('calm.mp3'),takes=[12,13,19,20,41,42],samples={}
-music.loop=true;music.preload='none'
+// One clock for both tracks. No OS speech or second media element during practice.
+let ctx,bed,voiceBus,duck,bedBuffer,program=[],active=[],origin=null,previewNode,reading=false
+const packs=new Map(),decoded=new Map()
+function setupMixer(){
+ if(ctx)return
+ ctx=new AudioContext()
+ bed=ctx.createGain();duck=ctx.createGain();voiceBus=ctx.createGain()
+ bed.connect(duck).connect(ctx.destination);voiceBus.connect(ctx.destination)
+ ctx.onstatechange=()=>{if(ctx.state==='running'&&player.open&&!v.paused&&!v.seeking)syncMix()}
+}
 function initSound(){
- if(!ctx&&window.AudioContext){
-  ctx=new AudioContext();gain=ctx.createGain();musicNode=ctx.createMediaElementSource(music);musicNode.connect(gain).connect(ctx.destination)
-  for(let k of takes)fetch(k+'.mp3').then(r=>r.arrayBuffer()).then(a=>ctx.decodeAudioData(a)).then(b=>samples[k]=b).catch(()=>{})
+ setupMixer()
+ try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
+ if(ctx.state!=='running')ctx.resume().catch(()=>{})
+ setLevel(db.music??32)
+}
+function setLevel(n){
+ db.music=Math.min(100,Math.max(0,+n||0));$('volume').value=db.music;$('level').textContent=db.music+'%'
+ if(bed)bed.gain.setTargetAtTime(db.music/100,ctx.currentTime,.04)
+ save()
+}
+function getBytes(file){
+ if(!packs.has(file))packs.set(file,fetch(file).then(r=>{if(!r.ok)throw Error(file);return r.arrayBuffer()}).catch(e=>{packs.delete(file);throw e}))
+ return packs.get(file)
+}
+const decoder=new OfflineAudioContext(1,1,22050)
+async function piece(key){
+ if(decoded.has(key))return decoded.get(key)
+ let [part,from,to]=tracks[key],raw=await getBytes('ru'+part+'.bin')
+ let data=await decoder.decodeAudioData(raw.slice(from,to))
+ decoded.set(key,data);return data
+}
+function extraCue(p){
+ if(p===601&&w>=9||p===602&&w>=26||p===605&&[45,55,61,71].includes(id))return 's1'
+ if(p===602)return 's2'
+ if(p===605&&id===31)return 's3'
+}
+async function prepareMix(items,button){
+ const keys=new Set()
+ const parts=items.map(x=>{
+   const p=x.p,arr=[[0,x.side===2?'side':x.z>1?'repeat':'n'+p]]
+   if(extraCue(p))arr.push([3,extraCue(p)])
+   arr.push([3,'c'+p])
+   if(detail[p])arr.push([13,'d'+p])
+   if(exitLine(p))arr.push([x.end-x.start-4,'e'+p])
+   for(const [,key] of arr)keys.add(key)
+   return [x,arr]
+ })
+ for(const k of decoded.keys())if(!keys.has(k))decoded.delete(k)
+ if(!bedBuffer)bedBuffer=await decoder.decodeAudioData((await getBytes('calm.mp3')).slice(0))
+ let queue=Array.from(keys),done=0
+ await Promise.all(Array.from({length:4},async()=>{
+  while(queue.length&&button.isConnected){
+    await piece(queue.shift());done++
+    button.textContent='Подготовка звука · '+Math.round(100*done/keys.size)+'%'
+  }
+ }))
+ if(!button.isConnected)return []
+ const plan=[]
+ for(const [x,arr] of parts){
+   let free=x.start
+   for(const [offset,key] of arr){
+     const buffer=decoded.get(key),at=Math.max(x.start+offset,free)
+     plan.push({buffer,at,key});free=at+buffer.duration+.09
+   }
  }
- ctx?.resume().catch(()=>{});setLevel(db.music??32)
+ return plan
 }
-function setLevel(n){db.music=+n;$('volume').value=n;$('level').textContent=n+'%';fade(ducked);save();if(!v.paused&&+n)musicPlay();if(!+n)music.pause()}
-function fade(on){ducked=on;let value=(db.music??32)/100*(on?.25:1);if(gain)gain.gain.setTargetAtTime(value,ctx.currentTime,.15);else music.volume=value}
-function musicPlay(){if(db.music)music.play().catch(()=>$('level').textContent='Нажмите для звука')}
-function silence(){window.speechSynthesis?.cancel();if(clip){clip.onended=null;clip.stop();clip=null}fade(false)}
-function quiet(){silence();music.pause()}
-function say(s){
- if(!db.voice||!window.speechSynthesis||!s)return
- silence();let u=new SpeechSynthesisUtterance(s.replace(/\bIII\b/g,'три').replace(/\bII\b/g,'два').replace(/\bI\b/g,'один'))
- u.lang='ru-RU';u.rate=.94
- const local=speechSynthesis.getVoices().filter(v=>v.lang.toLowerCase().startsWith('ru'))
- const pick=local.find(v=>/milena|милена|irina|ирина|tatiana|женск|female/i.test(v.name))||local[0]
- if(pick)u.voice=pick
- u.onstart=()=>fade(true);u.onend=u.onerror=()=>fade(false);speechSynthesis.speak(u)
+function quiet(){
+ for(const src of active){try{src.stop()}catch{}src.disconnect()}
+ active=[];origin=null
+ if(duck){duck.gain.cancelScheduledValues(0);duck.gain.value=1}
 }
-function speakCue(p,line){
+function silence(){
+ if(reading){window.speechSynthesis?.cancel();reading=false}
+ if(previewNode){previewNode.stop();previewNode=null}
+}
+function scheduleMix(){
+ quiet()
+ if(!ctx||v.paused||v.seeking||!player.open||!bedBuffer||v.ended)return
+ const t=v.currentTime,now=ctx.currentTime
+ origin=now-t
+ function source(buf,dest,start,skip,loop=false){
+   const node=ctx.createBufferSource();node.buffer=buf;node.loop=loop
+   node.connect(dest);node.start(start,skip);active.push(node)
+ }
+ source(bedBuffer,bed,now,t%bedBuffer.duration,true)
  if(!db.voice)return
- const k=poses[p][3]
- if(!samples[k]||line!==guide[k])return say(line)
- silence();clip=ctx.createBufferSource();clip.buffer=samples[k];clip.connect(ctx.destination);fade(true);clip.onended=()=>{clip=null;fade(false)};clip.start()
+ const vol=duck.gain
+ let last=now
+ for(const {at,buffer} of program){
+   const end=origin+at+buffer.duration
+   if(end<=now+.015)continue
+   const when=Math.max(now,origin+at)
+   source(buffer,voiceBus,when,Math.max(0,t-at))
+   vol.setValueAtTime(1,Math.max(last,when-.18))
+   vol.linearRampToValueAtTime(.24,when)
+   vol.setValueAtTime(.24,end-.01)
+   last=end+.05
+   vol.linearRampToValueAtTime(1,last)
+ }
 }
-function sample(p){initSound();let sound=db.voice;db.voice=true;speakCue(p,instruction(p,{},''));db.voice=sound}
+function syncMix(){
+ if(!ctx||v.paused||v.seeking||!player.open||v.readyState<2)return
+ if(origin===null||Math.abs(ctx.currentTime-origin-v.currentTime)>.4)scheduleMix()
+}
+async function sample(p){
+ initSound();silence()
+ let b=await piece('c'+p)
+ if(!info.open||!v.paused)return
+ silence();previewNode=ctx.createBufferSource();previewNode.buffer=b;previewNode.connect(ctx.destination);previewNode.start()
+}
